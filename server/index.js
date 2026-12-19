@@ -27,7 +27,8 @@ import { createDeductClient } from './arizcredits/deduct.js';
 import { createBillingPass } from './arizcredits/billing.js';
 import { createAuthorizationChecker } from './arizcredits/authorization.js';
 import { pruneAccounts } from './arizcredits/enrollment.js';
-import { getPayer, setPayer, removeMonitor } from './arizcredits/monitors.js';
+import { getPayer, removeMonitor } from './arizcredits/monitors.js';
+import { createMonitorGate } from './arizcredits/monitor-gate.js';
 
 const SERVER_PORT = process.env.ARIZ_GATEWAY_PORT ?? 15000;
 const contractId = process.env.ARIZ_GATEWAY_CONTRACT_ID ?? 'arizportfolio.testnet';
@@ -168,35 +169,8 @@ app.use('/api/nearai', auth, createNearAiRouter());
 // account becomes its payer (and is billed for it). Reads of an already-monitored
 // account stay open to any signed-in user; an unmonitored account that the caller
 // can't pay for gets 402 (and never reaches the library's lazy-enrollment).
-app.use('/api/accounting/:accountId', auth, async (req, res, next) => {
-    const target = req.params.accountId;
-    req.targetAccountId = target; // Express resets req.params in the mounted router
-
-    if (accountGate) {
-        // Is the account currently covered by a valid payer?
-        let covered = false;
-        const payer = getPayer(dataDir, target);
-        if (payer) {
-            try { covered = await accountGate(payer); } catch { covered = false; }
-        }
-        if (!covered) {
-            // Try to claim it for the authenticated requester (the payer).
-            const requester = req.accountId;
-            let canPay = false;
-            try { canPay = await accountGate(requester); } catch { canPay = false; } // fail closed
-            if (canPay) {
-                setPayer(dataDir, target, requester);
-            } else {
-                return res.status(402).json({
-                    error: 'authorization_required',
-                    accountId: target,
-                    message: 'This account is not being monitored. Log in with an account that has authorized the gateway (authorize_deduction on arizcredits.near) and holds ARIZ, then load this account to start monitoring it — you will be billed for it.',
-                });
-            }
-        }
-    }
-    next();
-}, createAccountingRouter({
+// Asking for /status never claims: see server/arizcredits/monitor-gate.js.
+app.use('/api/accounting/:accountId', auth, createMonitorGate({ accountGate, dataDir }), createAccountingRouter({
     getAccountId: req => req.targetAccountId,
     dataDir
 }));
