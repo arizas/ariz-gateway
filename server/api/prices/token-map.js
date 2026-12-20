@@ -67,6 +67,11 @@ const COIN_IDS = {
     sui: 'sui',
     sweat: 'sweatcoin',
     titn: 'thor-wallet',
+    // Taler's USDC lending vault share, which near.com lists under Earn as
+    // "Taler USDC". Checked by contract: CoinGecko's taler-2 is the Ethereum
+    // contract 0x0f38f1ce…383b that NEAR Intents bridges as
+    // eth-0x0f38f1ce62776d4a0038bc6cac66877a5687383b.omft.near.
+    tlo: 'taler-2',
     ton: 'the-open-network',
     trump: 'official-trump',
     trx: 'tron',

@@ -584,6 +584,11 @@ describe('tokens named by symbol', () => {
         equal(coinId('anton'), 'anthropic-ondo-tokenized-stock');
     });
 
+    test("TLO is Taler's USDC vault share on CoinGecko", async () => {
+        const { coinId } = await import('./prices/token-map.js');
+        equal(coinId('TLO'), 'taler-2');
+    });
+
     test('NBTC is bridged Bitcoin, priced as BTC', async () => {
         const { coinId } = await import('./prices/token-map.js');
         equal(coinId('NBTC'), 'bitcoin');
