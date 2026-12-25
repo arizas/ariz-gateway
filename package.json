@@ -15,7 +15,7 @@
     "cgi": "^0.3.1",
     "encrypted-git-storage": "^0.1.8",
     "express": "^4.21.2",
-    "near-accounting-export": "github:PeterSalomonsen/near-accounting-export#47a470e5b94158bbde64989d162dbc80fcb6857b",
+    "near-accounting-export": "github:PeterSalomonsen/near-accounting-export#6a35776dca9c5c2850659faf11c0fc3a23f3d1d8",
     "near-api-js": "^2.1.4"
   },
   "devDependencies": {
