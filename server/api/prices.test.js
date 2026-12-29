@@ -584,6 +584,11 @@ describe('tokens named by symbol', () => {
         equal(coinId('anton'), 'anthropic-ondo-tokenized-stock');
     });
 
+    test('nZHIPU is priced as ZHIPUB, the same share on BNB Chain', async () => {
+        const { coinId } = await import('./prices/token-map.js');
+        equal(coinId('nZHIPU'), 'z-ai-bstocks-tokenized-stock');
+    });
+
     test("TLO is Taler's USDC vault share on CoinGecko", async () => {
         const { coinId } = await import('./prices/token-map.js');
         equal(coinId('TLO'), 'taler-2');

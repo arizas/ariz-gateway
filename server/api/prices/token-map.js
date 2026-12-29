@@ -50,6 +50,13 @@ const COIN_IDS = {
     mpdao: 'meta-pool',
     near: 'near',
     npro: 'npro',
+    // Zhipu's (Z.ai, HKEX 2513) share as issued on NEAR by Assetize,
+    // nzhipu.rwa.assetize.near. No provider here lists that contract, and it
+    // publishes no price of its own. Priced as bStocks' ZHIPUB, the same share
+    // on BNB Chain: both are one token per share (nZHIPU's backing_status:
+    // attested_shares equals total_supply), and 1Click's nZHIPU price was
+    // within 0.1 % of it when checked.
+    nzhipu: 'z-ai-bstocks-tokenized-stock',
     okb: 'okb',
     op: 'optimism',
     pengu: 'pudgy-penguins',
