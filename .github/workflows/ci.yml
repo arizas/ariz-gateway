@@ -76,11 +76,17 @@ jobs:
           ref: main
           path: quickjs-rust-near
 
+      # quickjs-rust-near pins its Rust version in rust-toolchain.toml, and that
+      # is the version its build uses. Read it from there instead of hardcoding
+      # it: the wasm target is installed per toolchain, so an upstream bump
+      # (1.86.0 -> 1.101.0 in quickjs-rust-near#73) otherwise leaves the build
+      # without it, failing with "can't find crate for `core`".
       - name: Set up Rust (wasm32 target)
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.86.0
-          targets: wasm32-unknown-unknown
+        working-directory: quickjs-rust-near
+        run: |
+          toolchain=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          echo "Rust $toolchain"
+          rustup toolchain install "$toolchain" --profile minimal --target wasm32-unknown-unknown
 
       # quickjs-rust-near's build.rs expects the toolchain at
       # `<repo>/emsdk/upstream/...`, so install emsdk in-tree rather than via
@@ -132,9 +138,20 @@ jobs:
         with:
           node-version: '22'
 
+      # The contract imports the host functions of current mainnet, which the
+      # sandbox near-workspaces installs by default (nearcore 1.35.0) does not
+      # have: deploying it then fails with "unknown import". Install the sandbox
+      # version quickjs-rust-near tests with instead. The installer silently falls
+      # back to its default if the download fails, so check what was installed.
       - name: Install ariz-gateway deps
         working-directory: ariz-gateway
-        run: npm ci
+        run: |
+          version=$(sed -n 's/^+ *const version = "\(.*\)";/\1/p' ../quickjs-rust-near/patches/near-workspaces++near-sandbox+*.patch)
+          echo "near-sandbox $version"
+          test -n "$version"
+          export SANDBOX_ARTIFACT_URL="https://s3-us-west-1.amazonaws.com/build.nearprotocol.com/nearcore/Linux-x86_64/$version/near-sandbox.tar.gz"
+          npm ci
+          node_modules/near-sandbox/bin/near-sandbox --version | tee /dev/stderr | grep -F "$version"
 
       - name: Run arizcredits upgrade test
         working-directory: ariz-gateway
