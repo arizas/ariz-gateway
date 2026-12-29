@@ -76,11 +76,17 @@ jobs:
           ref: main
           path: quickjs-rust-near
 
+      # quickjs-rust-near pins its Rust version in rust-toolchain.toml, and that
+      # is the version its build uses. Read it from there instead of hardcoding
+      # it: the wasm target is installed per toolchain, so an upstream bump
+      # (1.86.0 -> 1.101.0 in quickjs-rust-near#73) otherwise leaves the build
+      # without it, failing with "can't find crate for `core`".
       - name: Set up Rust (wasm32 target)
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.86.0
-          targets: wasm32-unknown-unknown
+        working-directory: quickjs-rust-near
+        run: |
+          toolchain=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          echo "Rust $toolchain"
+          rustup toolchain install "$toolchain" --profile minimal --target wasm32-unknown-unknown
 
       # quickjs-rust-near's build.rs expects the toolchain at
       # `<repo>/emsdk/upstream/...`, so install emsdk in-tree rather than via
