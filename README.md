@@ -10,13 +10,35 @@ Unified Node backend for [Ariz Portfolio](https://github.com/arizas/Ariz-Portfol
 | `/api/prices/currencylist` | Spot prices for one token across many fiats | CoinGecko free `/simple/price` |
 | `/api/prices/history` | Multi-year daily price history (token × fiat × day) | CryptoCompare `histoday` (crypto) + Frankfurter (forex) |
 | `/api/prices/current` | Spot price batched across tokens, 60s in-memory TTL | CoinGecko free `/simple/price` |
-| `/rpc` | Authenticated NEAR JSON-RPC proxy | Forwarded to `ARIZ_GATEWAY_NODE_URL` |
+| `/api/prices/ratetokens` | Tokens priced by a contract's own rate instead of a market price | [server/api/prices/rate-tokens.js](./server/api/prices/rate-tokens.js) |
+| `/api/prices/nopricetokens` | Tokens known to have no price | [server/api/prices](./server/api/prices) |
+| `/api/accesskeys/:accountId`, `…/lastuse` | An account's access keys, and when each last signed | FastNear, [server/api/accesskeys](./server/api/accesskeys/index.js) |
+| `/api/balances/:accountId`, `…/holdings` | An account's token balances, now or at past blocks, and what it holds now | FastNear, [server/api/balances](./server/api/balances/index.js) |
+| `/api/intents/config` | The 1Click partner key and address, for confidential history | `ONECLICK_API_KEY`, [server/api/intents](./server/api/intents/index.js) |
+| `/api/intents/salt` | `intents.near`'s current salt, for the message that signs in to 1Click | FastNear, [server/api/intents](./server/api/intents/index.js) |
+| `/api/nearai/*` | NVIDIA's verdict on a NEAR AI enclave's GPUs | NVIDIA, [server/api/nearai](./server/api/nearai/index.js) |
 | `/api/accounting/:accountId/*` | Per-account transaction history (status, JSON, CSV, gap analysis) | [near-accounting-export](https://github.com/PeterSalomonsen/near-accounting-export) router + worker, mounted in-process |
 | `/git/:repo` | Plaintext git smart-HTTP, one bare repo per authenticated account (the wasm-git remote) | [server/git.js](./server/git.js) → `git http-backend` on the data volume |
 | `/store/me/*` | **Encrypted repository store**: client-side encrypted git packfiles — the gateway only ever sees ciphertext | [encrypted-git-storage](https://github.com/petersalomonsen/encrypted-git-storage) proxy → S3-compatible object storage (Tigris) |
 | `/` and client routes (`/accounts`, `/staking`, …) | The bundled Ariz Portfolio frontend (SPA fallback to `index.html`) | `server/public/index.html` |
 
 All **API** routes require a NEAR **NEP-413 signed message** as a bearer token, verified per request (signature, recipient, timestamp window, and Full-Access-key ownership via `view_access_key_list`). See [server/accesscontrol/middleware.js](./server/accesscontrol/middleware.js) and [server/accesscontrol/nep413.js](./server/accesscontrol/nep413.js). The static frontend routes are unauthenticated (the app must load before the user signs in).
+
+### API design: functions the app needs, not a proxy
+
+The gateway is an API made of the specific functions the app needs. It is **not a raw RPC proxy**, and must not become one: no route takes a JSON-RPC method, a contract and method name, or an upstream URL from the caller and forwards it.
+
+When the app needs something new from the chain or another paid or rate-limited service:
+
+- **Put it behind the gateway** instead of calling the service from the browser. There the request has no API key, so it gets the anonymous rate limit, which any burst from the same address uses up.
+- **Add an endpoint named for what the app needs** (`/api/intents/salt`, `/api/balances/:accountId`), under `server/api/<name>/`, with a comment at the top that lists its routes and answers. The gateway chooses the contract, the method and the node.
+- **Validate what the caller sends**, and accept only the kinds of read the endpoint is for.
+- **Use the shared FastNear client** ([server/api/accesskeys/fastnear.js](./server/api/accesskeys/fastnear.js)): it sends the API key, and waits and tries again on a rate limit.
+- **Charge for what costs FastNear requests.** Put the route behind the payment gate, and count each request with `recordUsage` for the signed-in user it was made for, so it is billed to them in ARIZ. A request turned away by a rate limit is not counted.
+- **Cache what is the same for everyone.** An answer from the gateway's cache sends nothing upstream and costs nothing.
+- **List it in the table above.**
+
+This keeps the API key from being usable for anything but the app, makes what a request costs predictable, and leaves room to cache or change provider without touching the app.
 
 ### Frontend hosting
 
@@ -45,7 +67,7 @@ env $(grep -v '^#' .env) npm start
 Required env vars (`.env`, gitignored):
 
 ```bash
-# Gateway (auth + RPC proxy target)
+# Gateway
 ARIZ_GATEWAY_PORT=15000
 ARIZ_GATEWAY_CONTRACT_ID=arizportfolio.near        # or .testnet
 ARIZ_GATEWAY_NEAR_NETWORK_ID=mainnet               # or testnet
@@ -65,7 +87,7 @@ PIKESPEAK_API_KEY=...
 ```
 
 Two RPC env vars on purpose:
-- `ARIZ_GATEWAY_NODE_URL` — the gateway's own auth check + the `/rpc` proxy target. Non-archival is fine.
+- `ARIZ_GATEWAY_NODE_URL` — the node for the gateway's own checks and transactions (sign-in, ARIZ credits). Non-archival is fine.
 - `NEAR_RPC_ENDPOINT` — the **accounting worker's** RPC. Must be archival; the worker reads historical block state to back-fill account history.
 
 ## Tests
@@ -141,7 +163,7 @@ The operator is `arizcredits.near` itself (the contract's `deduct` guards `prede
 
 ## Repository layout
 
-- [server/](./server) — Express app, auth middleware, in-process handlers (prices, RPC, accounting mount)
+- [server/](./server) — Express app, auth middleware, in-process handlers (prices, access keys, balances, intents, accounting mount)
 - [contract/](./contract) — `arizportfolio.near` smart contract: web4 frontend host + access-token registry
 - [fly.toml](./fly.toml) — Fly.io app config + volume declaration
 - [UNIFIED_BACKEND_PLAN.md](./UNIFIED_BACKEND_PLAN.md) — design history and slice tracking
