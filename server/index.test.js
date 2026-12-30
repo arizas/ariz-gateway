@@ -117,8 +117,8 @@ describe('server', { only: false }, () => {
         equal(await response.text(), 'failed to parse token');
     });
 
-    test('unauthenticated /rpc is rejected', async () => {
-        const response = await fetch(`${baseUrl()}/rpc`, { method: 'POST', body: '{}' });
+    test('unauthenticated /api/intents/salt is rejected', async () => {
+        const response = await fetch(`${baseUrl()}/api/intents/salt`);
         equal(response.status, 401);
         equal(await response.text(), 'failed to parse token');
     });
@@ -229,26 +229,13 @@ describe('server', { only: false }, () => {
         equal(body.apiUrl, 'https://oneclick.example.test');
     });
 
-    test('/rpc forwards authenticated request to upstream node', async () => {
-        const token = authToken();
-
+    test('there is no raw RPC proxy', async () => {
         const response = await fetch(`${baseUrl()}/rpc`, {
             method: 'POST',
-            headers: {
-                'authorization': `Bearer ${token}`,
-                'content-type': 'application/json'
-            },
-            body: JSON.stringify({
-                jsonrpc: '2.0',
-                id: 'test',
-                method: 'status',
-                params: []
-            })
+            headers: { 'authorization': `Bearer ${authToken()}`, 'content-type': 'application/json' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 'test', method: 'status', params: [] })
         });
 
-        equal(response.status, 200);
-        const body = await response.json();
-        equal(body.jsonrpc, '2.0');
-        equal(body.id, 'test');
+        equal(await response.text(), 'nothing here');
     });
 });

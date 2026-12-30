@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Requests the gateway sends upstream to answer a signed-in user (/rpc,
-// /api/accesskeys), counted per user and host. The user who asked is the one
-// who pays: the billing pass charges these to that account, next to the
-// worker's per-monitored-account metrics. An answer from the gateway's own
+// Requests the gateway sends upstream to answer a signed-in user
+// (/api/accesskeys, /api/balances, /api/intents/salt), counted per user and
+// host. The user who asked is the one who pays: the billing pass charges these to that account,
+// next to the worker's per-monitored-account metrics. An answer from the gateway's own
 // cache sends nothing upstream and costs nothing.
 //
 // { accounts: { [accountId]: { byHost: { [host]: count }, updatedAt } } }

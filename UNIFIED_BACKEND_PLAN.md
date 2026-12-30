@@ -2,6 +2,8 @@
 
 Merge [ariz-gateway](./) and [near-accounting-export](../near-accounting-export) into a single container, plus host filesystem-backed git repos over HTTP from the same container — all behind ariz-gateway's existing NEAR-token auth.
 
+> **Superseded:** the `/rpc` proxy described here has been removed. The gateway exposes specific functions, not raw RPC: see [API design](./README.md#api-design-functions-the-app-needs-not-a-proxy) in the README, which also lists the current routes.
+
 ## Slice status
 
 | Slice | Scope | Status | Tracked in |

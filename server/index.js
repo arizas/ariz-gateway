@@ -11,11 +11,10 @@ import {
     fetchRateTokens
 } from './api/prices/index.js';
 import { createAuthMiddleware } from './accesscontrol/middleware.js';
-import { createRpcHandler } from './rpc.js';
 import { createPaymentGate } from './arizcredits/payment-gate.js';
-import { recordUsage } from './arizcredits/usage.js';
 import { createAccessKeysRouter } from './api/accesskeys/index.js';
 import { createBalancesRouter } from './api/balances/index.js';
+import { createIntentsRouter } from './api/intents/index.js';
 import { createNearAiRouter } from './api/nearai/index.js';
 import { makeStoreRepoId } from './store-id.js';
 import { createStoreMount } from './store-mount.js';
@@ -64,7 +63,6 @@ if (!process.env.NEAR_RPC_ENDPOINT) {
 }
 
 const auth = await createAuthMiddleware({ networkId, contractId, nodeUrl });
-const handleRpc = createRpcHandler({ nodeUrl });
 
 // Billing is enabled only when an operator key + a positive per-request rate are
 // set. When enabled, we also gate enrollment + syncing on each account having an
@@ -115,34 +113,21 @@ app.get('/api/prices/current', auth, async (req, res) => {
     res.end(JSON.stringify(await fetchCurrent(tokens, vs), null, 1));
 });
 
-// 1Click confidential-intents API access (arizas/Ariz-Portfolio#75). The
-// frontend needs the partner x-api-key to call https://1click.chaindefuser.com
-// (auth + confidential history/balances); the key is a gateway secret, handed
-// out only to NEP-413-authenticated users. The actual account authentication
-// against 1Click happens client-side with a wallet-signed NEP-413 message —
-// this key only opens the API channel, it grants no access to other accounts'
-// confidential data.
-const oneClickApiKey = process.env.ONECLICK_API_KEY;
-const oneClickApiUrl = process.env.ONECLICK_API_URL ?? 'https://1click.chaindefuser.com';
-app.get('/api/intents/config', auth, (req, res) => {
-    if (!oneClickApiKey) {
-        return res.status(404).json({
-            error: 'not_configured',
-            message: 'Confidential intents access is not configured on this gateway (ONECLICK_API_KEY is not set).',
-        });
-    }
-    res.json({ apiUrl: oneClickApiUrl, apiKey: oneClickApiKey });
-});
-
-// Every request sent upstream is counted for the signed-in account and billed
-// to it (server/arizcredits/usage.js); with billing on, only an account that
-// can pay gets through.
+// Every request the routes behind this gate send upstream is counted for the
+// signed-in account and billed to it (server/arizcredits/usage.js); with
+// billing on, only an account that can pay gets through.
 const paymentGate = createPaymentGate(accountGate);
-const nodeHost = new URL(nodeUrl).host;
-app.post('/rpc', auth, paymentGate, (req, res, next) => {
-    recordUsage(dataDir, req.accountId, nodeHost);
-    next();
-}, handleRpc);
+
+// What the app needs to sign in to 1Click for confidential history: the partner
+// key, and intents.near's salt, which is behind the payment gate. See
+// server/api/intents/index.js.
+app.use('/api/intents', auth, createIntentsRouter({
+    dataDir,
+    paymentGate,
+    apiKey: process.env.FASTNEAR_API_KEY,
+    oneClickApiKey: process.env.ONECLICK_API_KEY,
+    oneClickApiUrl: process.env.ONECLICK_API_URL,
+}));
 
 // An account's access keys and when each last signed (arizas/Ariz-Portfolio#140).
 // See server/api/accesskeys/index.js.
@@ -237,7 +222,7 @@ if (storeBucket && storeEndpoint) {
 if (frontendEnabled) {
     // Static assets first, then an SPA fallback to index.html for client-routed
     // paths (/accounts, /staking, ...). API routes are registered above, so they
-    // take precedence; only non-/api, non-/rpc GETs fall through to the app.
+    // take precedence; only non-/api GETs fall through to the app.
     // The page itself always goes through the nonce, including when asked for
     // by name: express.static would hand out the placeholder, which runs no script.
     const serveIndex = createFrontendIndexHandler(frontendIndex, { setHeaders: setIsolationHeaders });
@@ -248,7 +233,7 @@ if (frontendEnabled) {
     app.get('/index.html', serveIndex);
     app.use(express.static(frontendDir, { index: false }));
     app.use((req, res, next) => {
-        if (req.method !== 'GET' || req.path.startsWith('/api') || req.path.startsWith('/rpc') || req.path.startsWith('/git')) {
+        if (req.method !== 'GET' || req.path.startsWith('/api') || req.path.startsWith('/git')) {
             return next();
         }
         serveIndex(req, res, next);

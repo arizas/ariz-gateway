@@ -60,8 +60,8 @@ export function createBillingPass({ dataDir, deductClient, ratePerRequest, billa
     async function runOnce({ now = Date.now() } = {}) {
         const metrics = readFastNearMetrics(dataDir); // { account: { host: count } }
         const monitors = loadMonitors(dataDir);       // { account: payer }
-        // What the gateway sent upstream to answer a signed-in user (/rpc,
-        // /api/accesskeys) is paid by that user. Kept under its own key, so its
+        // What the gateway sent upstream to answer a signed-in user (/api/accesskeys,
+        // /api/balances, /api/intents/salt) is paid by that user. Kept under its own key, so its
         // watermark never mixes with the worker's count for the same account.
         for (const [account, byHost] of Object.entries(readUsage(dataDir))) {
             metrics[`${USAGE_PREFIX}${account}`] = byHost;
